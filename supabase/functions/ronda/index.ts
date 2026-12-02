@@ -97,8 +97,51 @@ Regras:
     const resultados: any[] = [];
     let tokens = 0;
     let visao = "";
+    const temIA = !!Deno.env.get("ANTHROPIC_API_KEY");
 
-    for (let i = 0; i < candidatos.length; i += POR_CHAMADA) {
+    // Modo sem IA: tarefas por regras de horário e modelos da Biblioteca (sem custo de API).
+    if (!temIA) {
+      visao = "Modo sem IA: tarefas geradas por regras de horário e pelos modelos da Biblioteca. Coloque crédito na API do Claude para a análise completa das conversas.";
+      const refDe = new Map<string, string>();
+      refsModelo.forEach((m, ref) => refDe.set(m.id, ref));
+      const modeloPara = (l: any, tipo: string) => (modelos ?? []).find((m: any) =>
+        m.tipo === tipo && (!m.etapa_id || m.etapa_id === l.etapa_id) && (m.canal === "ambos" || m.canal === l.canal));
+      const primeiroNome = (l: any) => String(l.nome ?? "").split(" ")[0];
+      const preencher = (t: string | undefined, l: any) => String(t ?? "").replace(/\{nome\}/gi, primeiroNome(l));
+      for (const l of candidatos as any[]) {
+        const ldd = Date.parse(l.ultima_msg_lead ?? "") || 0;
+        const vend = Date.parse(l.ultima_msg_vendedor ?? "") || 0;
+        const et: any = etapaPorId.get(l.etapa_id) ?? (etapas ?? [])[0];
+        const ultimas = (msgsPorLead.get(l.id) ?? []).slice(-3)
+          .map((m: any) => `${m.autor === "lead" ? "Lead" : "Vendedor"}: ${m.texto}`).join(" | ");
+        const resumo = ultimas ? `${l.resumo ? l.resumo + " " : ""}Últimas mensagens: ${ultimas}`.slice(-600) : l.resumo;
+        let tarefa: any = { tipo: "nenhuma" };
+        let prox = l.proximo_passo;
+        if (ldd > vend) {
+          const h = (agora - ldd) / 3600e3;
+          const m: any = modeloPara(l, "abordagem") ?? modeloPara(l, "objecao");
+          tarefa = {
+            tipo: "responder", titulo: "Responder o lead",
+            motivo: `Lead esperando resposta há ${h < 1 ? Math.round(h * 60) + " min" : Math.round(h) + " h"}${m ? "" : ". Biblioteca sem modelo para esta etapa"}`,
+            rascunho: preencher(m?.texto, l), modelo_ref: m ? refDe.get(m.id) : null, prioridade: h < 1 ? 1 : 2,
+          };
+          prox = "Responder a última mensagem do lead";
+        } else if (vend > ldd && et?.followup_horas && agora - vend > et.followup_horas * 3600e3) {
+          const m: any = modeloPara(l, "followup");
+          const nome = primeiroNome(l);
+          tarefa = {
+            tipo: "followup", titulo: "Fazer follow-up",
+            motivo: `Sem resposta do lead desde ${horaBR(l.ultima_msg_vendedor)}`,
+            rascunho: preencher(m?.texto, l) || `Oi${nome ? " " + nome : ""}, tudo bem? Passando para saber se ficou alguma dúvida.`,
+            modelo_ref: m ? refDe.get(m.id) : null, prioridade: 3,
+          };
+          prox = "Retomar o contato";
+        }
+        resultados.push({ lead: l, r: { etapa_ordem: et?.ordem, temperatura: l.temperatura, resumo, proximo_passo: prox, retomar_em_horas: null, status: "aberto", tarefa } });
+      }
+    }
+
+    for (let i = 0; temIA && i < candidatos.length; i += POR_CHAMADA) {
       const lote = candidatos.slice(i, i + POR_CHAMADA);
       const leadsTxt = lote.map((l: any, j: number) => {
         const et: any = etapaPorId.get(l.etapa_id);
