@@ -1,3 +1,3 @@
-// Preencha com os dados do seu projeto Supabase (Settings > API).
-export const SUPABASE_URL = "https://SEU-PROJETO.supabase.co";
-export const SUPABASE_ANON_KEY = "SUA-ANON-KEY";
+// Dados públicos do projeto Supabase (a chave publishable é feita para ficar no navegador; o acesso é protegido pelas regras do banco).
+export const SUPABASE_URL = "https://fnihcbwtdirbpjyyiipx.supabase.co";
+export const SUPABASE_ANON_KEY = "sb_publishable_yU3jCCSLRVHxTtFfyNNpJg_m0Nis_KI";
