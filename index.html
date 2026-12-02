@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plataforma Comercial</title>
+<style>
+  :root { --bg:#f5f6f8; --card:#fff; --tx:#1f2430; --mut:#6b7280; --bd:#e5e7eb; --pri:#111827; --ok:#16a34a; --alerta:#dc2626; --morno:#d97706; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--tx); }
+  header { position:sticky; top:0; z-index:5; background:var(--pri); color:#fff; padding:10px 16px; display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
+  header h1 { font-size:15px; margin:0 8px 0 0; font-weight:600; }
+  header select { padding:6px 8px; border-radius:6px; border:0; font-weight:600; }
+  nav { display:flex; gap:4px; flex-wrap:wrap; }
+  nav button { background:transparent; color:#cbd5e1; border:0; padding:6px 10px; border-radius:6px; cursor:pointer; font-size:14px; }
+  nav button.ativo { background:#fff; color:var(--pri); font-weight:600; }
+  .direita { margin-left:auto; display:flex; gap:10px; align-items:center; font-size:13px; color:#cbd5e1; }
+  main { padding:16px; max-width:1400px; margin:0 auto; }
+  .card { background:var(--card); border:1px solid var(--bd); border-radius:10px; padding:12px 14px; margin-bottom:10px; }
+  .linha { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .chip { display:inline-block; padding:2px 8px; border-radius:99px; font-size:12px; font-weight:600; color:#fff; }
+  .mut { color:var(--mut); font-size:12px; }
+  .btn { border:1px solid var(--bd); background:#fff; padding:6px 10px; border-radius:6px; cursor:pointer; font-size:13px; }
+  .btn:hover { background:#f3f4f6; }
+  .btn.pri { background:var(--pri); color:#fff; border-color:var(--pri); }
+  .btn.ok { background:var(--ok); color:#fff; border-color:var(--ok); }
+  .btn:disabled { opacity:.5; cursor:default; }
+  textarea, input, select.campo { width:100%; padding:7px 9px; border:1px solid var(--bd); border-radius:6px; font:inherit; }
+  textarea { min-height:70px; resize:vertical; }
+  .grade { display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:10px; }
+  .kanban { display:flex; gap:10px; overflow-x:auto; align-items:flex-start; }
+  .coluna { min-width:250px; flex:1; background:#eceef2; border-radius:10px; padding:8px; }
+  .coluna h3 { margin:4px 4px 8px; font-size:13px; }
+  .alerta { border-left:4px solid var(--alerta); }
+  .aviso { border-left:4px solid var(--morno); }
+  .t-quente { color:var(--alerta); font-weight:600; } .t-morno { color:var(--morno); font-weight:600; } .t-frio { color:#2563eb; font-weight:600; }
+  .num { font-size:26px; font-weight:700; }
+  h2 { font-size:16px; margin:18px 0 10px; }
+  pre { white-space:pre-wrap; font:inherit; margin:0; }
+  table { width:100%; border-collapse:collapse; background:#fff; }
+  th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--bd); font-size:13px; }
+  .login { max-width:340px; margin:12vh auto; }
+  .toast { position:fixed; bottom:16px; left:50%; transform:translateX(-50%); background:var(--pri); color:#fff; padding:8px 14px; border-radius:8px; z-index:20; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
