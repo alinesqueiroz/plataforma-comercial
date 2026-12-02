@@ -13,11 +13,23 @@ export function json(corpo: unknown, status = 200) {
   });
 }
 
+// Chave pública do projeto (projetos antigos usam a anon key; os novos, a publishable key).
+function chavePublica(): string {
+  const anon = Deno.env.get("SUPABASE_ANON_KEY");
+  if (anon) return anon;
+  try {
+    const chaves = JSON.parse(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS") ?? "{}");
+    return chaves.default ?? (Object.values(chaves)[0] as string);
+  } catch {
+    return Deno.env.get("SUPABASE_PUBLISHABLE_KEY") ?? "";
+  }
+}
+
 // Cliente do Supabase com o login de quem chamou: as regras de acesso (RLS) valem normalmente.
 export async function clienteDoUsuario(req: Request) {
   const sb = createClient(
     Deno.env.get("SUPABASE_URL")!,
-    Deno.env.get("SUPABASE_ANON_KEY")!,
+    chavePublica(),
     { global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } } },
   );
   const { data } = await sb.auth.getUser();
