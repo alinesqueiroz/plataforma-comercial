@@ -66,7 +66,30 @@ Devolva:
 {"relatorio": "relatório diário em markdown: números, destaques, gargalos e prioridades de amanhã",
  "registros": [{"lead": "nome", "contato": "...", "etapa": "...", "registro": "texto pronto para colar no CRM", "proximo_passo": "..."}]}`;
 
-    const { saida, tokens } = await claudeJSON(MODELO, sistema, usuario, 6000);
+    let saida: any;
+    let tokens = 0;
+    if (Deno.env.get("ANTHROPIC_API_KEY")) {
+      ({ saida, tokens } = await claudeJSON(MODELO, sistema, usuario, 6000));
+    } else {
+      // Modo sem IA: relatório montado com os números e o Diário, sem custo de API.
+      const rotulos: Record<string, string> = {
+        leads_novos: "Leads novos", mensagens_enviadas: "Mensagens enviadas", tarefas_feitas: "Tarefas feitas",
+        ligacoes: "Ligações", agendamentos: "Agendamentos", comparecimentos: "Comparecimentos",
+        faltas: "Faltas", pagamentos: "Pagamentos", perdidos: "Perdidos",
+      };
+      const linhas = Object.entries(numeros).map(([k, v]) => `- ${rotulos[k] ?? k}: ${v}`).join("\n");
+      saida = {
+        relatorio: `# Fechamento do dia ${dia} · ${cliente.nome}\n\n## Números\n${linhas}\n\n## Ações registradas\n${diarioTxt || "Sem ações além de mensagens."}\n\n_Relatório gerado sem IA. Com crédito na API do Claude, ele passa a trazer destaques, gargalos e prioridades de amanhã._`,
+        registros: (leads ?? []).map((l: any) => {
+          const acoes = [...new Set((eventos ?? []).filter((e: any) => e.lead_id === l.id).map((e: any) => e.tipo))].join(", ");
+          return {
+            lead: l.nome ?? l.contato, contato: l.contato, etapa: nomeEtapa.get(l.etapa_id) ?? "-",
+            registro: `Canal: ${l.canal}. ${l.resumo ?? "Sem resumo."} Ações de hoje: ${acoes || "nenhuma"}.`,
+            proximo_passo: l.proximo_passo ?? "",
+          };
+        }),
+      };
+    }
 
     const { data: fech, error } = await sb.from("fechamentos").upsert({
       cliente_id, dia, numeros, relatorio: saida.relatorio ?? "", registros_crm: saida.registros ?? [], status: "rascunho",
