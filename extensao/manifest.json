@@ -1,0 +1,21 @@
+{
+  "manifest_version": 3,
+  "name": "Comercial · Próximo passo",
+  "version": "0.1.0",
+  "description": "Lê a conversa aberta no WhatsApp Web ou no Direct, mostra o próximo passo e insere o rascunho. Nunca envia mensagens sozinha.",
+  "permissions": ["storage"],
+  "host_permissions": [
+    "https://web.whatsapp.com/*",
+    "https://www.instagram.com/*",
+    "https://*.supabase.co/*"
+  ],
+  "background": { "service_worker": "background.js" },
+  "action": { "default_popup": "popup.html", "default_title": "Comercial" },
+  "content_scripts": [
+    {
+      "matches": ["https://web.whatsapp.com/*", "https://www.instagram.com/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<style>
+  body { width: 300px; font: 13px system-ui, sans-serif; margin: 12px; color: #1f2430; }
+  h3 { margin: 0 0 10px; font-size: 14px; }
+  label { display: block; margin: 8px 0 3px; color: #6b7280; font-size: 12px; }
+  input, select { width: 100%; box-sizing: border-box; padding: 6px; border: 1px solid #d1d5db; border-radius: 6px; }
+  button { margin-top: 10px; width: 100%; padding: 8px; border: 0; border-radius: 6px; background: #111827; color: #fff; cursor: pointer; }
+  #msg { margin-top: 8px; color: #6b7280; }
+  .sec { display: none; }
+</style>
+</head>
+<body>
+  <h3>Comercial · Próximo passo</h3>
+  <div id="secLogin" class="sec">
+    <label>URL do Supabase</label><input id="url" placeholder="https://xxxx.supabase.co">
+    <label>Anon key</label><input id="anon">
+    <label>E-mail</label><input id="email" type="email">
+    <label>Senha</label><input id="senha" type="password">
+    <button id="entrar">Entrar</button>
+  </div>
+  <div id="secCliente" class="sec">
+    <label>Cliente deste navegador</label>
+    <select id="cliente"></select>
+    <button id="salvar">Salvar</button>
+    <button id="sair" style="background:#9ca3af">Sair</button>
+  </div>
+  <div id="msg"></div>
+  <script src="popup.js"></script>
+</body>
+</html>
