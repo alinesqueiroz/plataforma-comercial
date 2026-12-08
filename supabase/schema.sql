@@ -166,7 +166,8 @@ create table public.tarefas (
   prioridade int not null default 3 check (prioridade between 1 and 5),
   status text not null default 'pendente' check (status in ('pendente','feita','pulada','substituida')),
   criado_em timestamptz not null default now(),
-  concluida_em timestamptz
+  concluida_em timestamptz,
+  para_dia date                    -- tarefa agendada (manual); vazio = vale para hoje
 );
 create index on public.tarefas (cliente_id, status);
 
