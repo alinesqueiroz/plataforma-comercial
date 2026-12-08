@@ -220,6 +220,10 @@ async function viewFila() {
     sb.from("rondas").select("*").in("cliente_id", ids).gte("iniciada_em", inicioDoDia()).order("iniciada_em", { ascending: false }),
   ]);
   const agora = Date.now();
+  const hoje = hojeISO();
+  const tarefasHoje = (tarefas || []).filter((t) => !t.para_dia || t.para_dia <= hoje);
+  const agendadas = (tarefas || []).filter((t) => t.para_dia && t.para_dia > hoje)
+    .sort((a, b) => a.para_dia.localeCompare(b.para_dia) || a.prioridade - b.prioridade);
   const comTarefa = new Set((tarefas || []).map((t) => t.lead_id));
 
   // Alertas sem IA: só regras de horário
@@ -249,15 +253,22 @@ async function viewFila() {
       <b>${b ? `${E(b.nome)}: ${E(b.foco || "")}` : "Fora dos blocos do dia"}</b>
       <div class="mut">${ultRonda ? `Última ronda ${hora(ultRonda.iniciada_em)}${ultRonda.visao_geral ? `: ${E(ultRonda.visao_geral)}` : ""}` : "Nenhuma ronda hoje ainda."}</div>
     </div>
+    <button class="btn" id="novaTarefa">+ Nova tarefa</button>
     <button class="btn pri" id="ronda">${st.cliente === "todos" ? "Fazer ronda de todos" : "Fazer ronda"}</button>
   </div>
+  <div id="formTarefa"></div>
   <h2>Alertas agora (${alertas.length})</h2>
   ${alertas.length ? alertas.slice(0, 30).map((a) => `
     <div class="card ${a.cls} linha">${chip(a.l.cliente_id)} <span>${a.txt}</span>
       <span class="mut">${a.l.canal === "instagram" ? "Direct" : "WhatsApp"} · navegador ${E(cli(a.l.cliente_id).nome)}</span></div>`).join("")
     : `<div class="card mut">Nada esperando resposta.</div>`}
-  <h2>Tarefas do bloco (${(tarefas || []).length})</h2>
-  ${(tarefas || []).map(cardTarefa).join("") || `<div class="card mut">Sem tarefas pendentes. Faça uma ronda para gerar as próximas.</div>`}`;
+  <h2>Tarefas do bloco (${tarefasHoje.length})</h2>
+  ${tarefasHoje.map(cardTarefa).join("") || `<div class="card mut">Sem tarefas pendentes. Faça uma ronda para gerar as próximas.</div>`}
+  ${agendadas.length ? `<h2>Agendadas (${agendadas.length})</h2>
+  <p class="mut">Passam sozinhas para "Tarefas do bloco" no dia marcado.</p>
+  ${agendadas.map(cardTarefa).join("")}` : ""}`;
+
+  document.getElementById("novaTarefa").onclick = () => formNovaTarefa();
 
   document.getElementById("ronda").onclick = async (ev) => {
     const bt = ev.target;
@@ -284,6 +295,7 @@ function cardTarefa(t) {
       <span>${E(l.nome || l.contato || "")}</span>
       <span class="mut">${canal}</span>
       ${l.temperatura ? `<span class="t-${l.temperatura}">${l.temperatura}</span>` : ""}
+      ${t.para_dia ? `<span class="mut" style="margin-left:auto">Para ${dataBR(t.para_dia)}</span>` : ""}
     </div>
     ${t.motivo ? `<div class="mut" style="margin:6px 0">${E(t.motivo)}</div>` : ""}
     <textarea id="r-${t.id}">${E(t.rascunho)}</textarea>
@@ -296,6 +308,136 @@ function cardTarefa(t) {
       ${botoesEvento(t.cliente_id, t.lead_id)}
     </div>
   </div>`;
+}
+
+// ---------------------------------------------------------------- Nova tarefa (manual)
+const dataBR = (iso) => (iso ? iso.split("-").reverse().join("/") : "");
+const amanhaISO = () => {
+  const d = new Date(`${hojeISO()}T12:00:00-03:00`);
+  d.setDate(d.getDate() + 1);
+  return d.toLocaleDateString("en-CA", { timeZone: TZ });
+};
+// Telefone no formato que a extensão grava: só dígitos, com 55 na frente
+const normContato = (canal, txt) => {
+  const v = String(txt || "").trim();
+  if (canal !== "whatsapp") return v.replace(/^@/, "");
+  const d = v.replace(/\D/g, "");
+  return d.length === 10 || d.length === 11 ? `55${d}` : d;
+};
+
+async function garantirLead(clienteId, canal, contato, nome, temperatura) {
+  const { data: achado, error: e1 } = await sb.from("leads").select("id, nome, temperatura")
+    .eq("cliente_id", clienteId).eq("canal", canal).eq("contato", contato).maybeSingle();
+  if (e1) throw e1;
+  if (achado) {
+    const upd = {};
+    if (nome && !achado.nome) upd.nome = nome;
+    if (temperatura) upd.temperatura = temperatura;
+    if (Object.keys(upd).length) await sb.from("leads").update(upd).eq("id", achado.id);
+    return achado.id;
+  }
+  const { data: novo, error: e2 } = await sb.from("leads")
+    .insert({ cliente_id: clienteId, canal, contato, nome: nome || null, temperatura: temperatura || null })
+    .select("id").single();
+  if (e2) throw e2;
+  return novo.id;
+}
+
+async function criarTarefa(clienteId, canal, item, paraDia) {
+  const contato = normContato(canal, item.contato);
+  if (!contato) throw new Error("Falta o contato");
+  const temp = ["quente", "morno", "frio"].includes(item.temperatura) ? item.temperatura : null;
+  const leadId = await garantirLead(clienteId, canal, contato, item.nome, temp);
+  const prio = Math.min(5, Math.max(1, Number(item.prioridade) || 3));
+  const { error } = await sb.from("tarefas").insert({
+    cliente_id: clienteId, lead_id: leadId, tipo: "manual",
+    titulo: item.titulo || "Follow-up", motivo: item.motivo || null, rascunho: item.rascunho || null,
+    prioridade: prio, para_dia: paraDia || null,
+  });
+  if (error) throw error;
+}
+
+// Formato da lista: cada tarefa começa com uma linha
+//   contato | nome | título | temperatura | prioridade | contexto
+// as linhas seguintes são a mensagem; uma linha com --- separa as tarefas
+function lerLista(txt) {
+  return String(txt || "").split(/^\s*---\s*$/m).map((bloco) => {
+    const linhas = bloco.replace(/^\s*\n/, "").replace(/\s+$/, "").split("\n");
+    if (!linhas[0]?.trim()) return null;
+    const [contato, nome, titulo, temperatura, prioridade, ...ctx] = linhas[0].split("|").map((x) => x.trim());
+    return { contato, nome, titulo, temperatura: (temperatura || "").toLowerCase(), prioridade, motivo: ctx.join(" | "), rascunho: linhas.slice(1).join("\n").trim() };
+  }).filter(Boolean);
+}
+
+function formNovaTarefa() {
+  const box = document.getElementById("formTarefa");
+  if (box.innerHTML) { box.innerHTML = ""; return; }
+  const clientesOpc = escopo();
+  box.innerHTML = `
+  <div class="card" style="border:2px solid var(--pri)">
+    <div class="linha" style="margin-bottom:8px">
+      <button class="btn pri" data-modo="uma">Uma tarefa</button>
+      <button class="btn" data-modo="lista">Colar lista</button>
+    </div>
+    <div class="grade">
+      <label>Cliente<select class="campo" id="ntCliente">${clientesOpc.map((c) => `<option value="${c.id}">${E(c.nome)}</option>`).join("")}</select></label>
+      <label>Canal<select class="campo" id="ntCanal"><option value="whatsapp">WhatsApp</option><option value="instagram">Instagram</option></select></label>
+      <label>Para o dia<input type="date" id="ntDia" value="${amanhaISO()}"></label>
+    </div>
+    <div id="ntUma" style="margin-top:8px">
+      <div class="grade">
+        <label>WhatsApp ou @ do lead<input id="ntContato" placeholder="99 98426-6653"></label>
+        <label>Nome<input id="ntNome" placeholder="Opcional"></label>
+        <label>Título<input id="ntTitulo" value="Follow-up"></label>
+        <label>Temperatura<select class="campo" id="ntTemp"><option value="">-</option><option>quente</option><option>morno</option><option>frio</option></select></label>
+        <label>Prioridade (1 a 5)<input type="number" min="1" max="5" id="ntPrio" value="3"></label>
+      </div>
+      <label>Contexto<input id="ntMotivo" placeholder="O que o lead disse por último"></label>
+      <label>Mensagem<textarea id="ntMsg" placeholder="Texto pronto para enviar"></textarea></label>
+    </div>
+    <div id="ntLista" style="margin-top:8px;display:none">
+      <p class="mut">Uma tarefa por bloco. Primeira linha: contato | nome | título | temperatura | prioridade | contexto. Depois, a mensagem. Separe as tarefas com uma linha só com ---</p>
+      <textarea id="ntTexto" style="min-height:220px" placeholder="99 98426-6653 | | Follow-up condução | morno | 3 | Queda após medicação&#10;Oi! Fiquei pensando...&#10;&#10;Você começou a notar...&#10;---&#10;99 99130-3752 | ..."></textarea>
+    </div>
+    <div class="linha" style="margin-top:8px;justify-content:flex-end">
+      <span class="mut" id="ntStatus" style="flex:1"></span>
+      <button class="btn" id="ntCancelar">Cancelar</button>
+      <button class="btn pri" id="ntSalvar">Salvar tarefa</button>
+    </div>
+  </div>`;
+  let modo = "uma";
+  box.querySelectorAll("[data-modo]").forEach((bt) => (bt.onclick = () => {
+    modo = bt.dataset.modo;
+    box.querySelectorAll("[data-modo]").forEach((b) => b.classList.toggle("pri", b === bt));
+    document.getElementById("ntUma").style.display = modo === "uma" ? "" : "none";
+    document.getElementById("ntLista").style.display = modo === "lista" ? "" : "none";
+    document.getElementById("ntSalvar").textContent = modo === "uma" ? "Salvar tarefa" : "Salvar lista";
+  }));
+  document.getElementById("ntCancelar").onclick = () => (box.innerHTML = "");
+  document.getElementById("ntSalvar").onclick = async (ev) => {
+    const bt = ev.target, $s = document.getElementById("ntStatus");
+    const v = (id) => document.getElementById(id).value;
+    const clienteId = v("ntCliente"), canal = v("ntCanal"), dia = v("ntDia");
+    const itens = modo === "uma"
+      ? [{ contato: v("ntContato"), nome: v("ntNome").trim(), titulo: v("ntTitulo").trim(), temperatura: v("ntTemp"), prioridade: v("ntPrio"), motivo: v("ntMotivo").trim(), rascunho: v("ntMsg").trim() }]
+      : lerLista(v("ntTexto"));
+    if (!itens.length || !itens[0].contato) { $s.textContent = "Preencha o contato do lead."; return; }
+    bt.disabled = true;
+    let ok = 0;
+    const falhas = [];
+    for (const it of itens) {
+      $s.textContent = `Salvando ${ok + falhas.length + 1} de ${itens.length}...`;
+      try { await criarTarefa(clienteId, canal, it, dia); ok++; }
+      catch (e) { falhas.push(`${it.contato}: ${e.message || e}`); }
+    }
+    bt.disabled = false;
+    if (falhas.length) {
+      $s.textContent = `${ok} salvas, ${falhas.length} com erro. ${falhas.slice(0, 3).join(" · ")}`;
+      return;
+    }
+    toast(`${ok} tarefa${ok > 1 ? "s" : ""} salva${ok > 1 ? "s" : ""}`);
+    render();
+  };
 }
 
 // ---------------------------------------------------------------- Funil (kanban)
